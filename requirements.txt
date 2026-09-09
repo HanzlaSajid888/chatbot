@@ -1,0 +1,7 @@
+Flask==3.0.0
+groq
+python-dotenv==1.0.1
+PyMuPDF
+pytesseract
+Pillow
+Flask-SQLAlchemy

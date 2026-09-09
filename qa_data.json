@@ -1,0 +1,10 @@
+[
+    {
+        "question": "What is the capital of Pakistan?",
+        "expected_answer": "Islamabad"
+    },
+    {
+        "question": "Who is the founder of Pakistan?",
+        "expected_answer": "Quaid-e-Azam Muhammad Ali Jinnah"
+    }
+]

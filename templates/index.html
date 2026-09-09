@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChatGPT-like Interface</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #f0f2f5; 
+            display: flex; 
+            height: 100vh; 
+            margin: 0; 
+        }
+        #sidebar {
+            width: 260px;
+            background: #202123;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+        }
+        #new-chat-btn {
+            background: transparent;
+            border: 1px solid #565869;
+            color: white;
+            padding: 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: left;
+            font-size: 1em;
+            margin-bottom: 15px;
+        }
+        #new-chat-btn:hover {
+            background: #2A2B32;
+        }
+        .session-item {
+            padding: 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-bottom: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #ECECF1;
+        }
+        .session-item:hover {
+            background: #2A2B32;
+        }
+        .session-item.active {
+            background: #343541;
+        }
+        #main-chat {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: white;
+            position: relative;
+        }
+        #chat-header { 
+            background: white;
+            color: #333; 
+            padding: 15px 20px; 
+            font-size: 1.2em; 
+            font-weight: bold;
+            border-bottom: 1px solid #eaeaea;
+        }
+        #chat-history { 
+            flex: 1; 
+            padding: 20px; 
+            overflow-y: auto; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 15px; 
+        }
+        .message { 
+            padding: 15px 20px; 
+            max-width: 70%; 
+            line-height: 1.6;
+            word-wrap: break-word;
+            border-radius: 8px;
+        }
+        .user-message { 
+            background: #f7f7f8; 
+            color: #333; 
+            align-self: flex-end; 
+            border: 1px solid #eaeaea;
+        }
+        .bot-message { 
+            background: #10a37f; 
+            color: white; 
+            align-self: flex-start; 
+        }
+        #input-wrapper {
+            padding: 20px;
+            background: white;
+            border-top: 1px solid #eaeaea;
+            display: flex;
+            justify-content: center;
+        }
+        #input-container { 
+            display: flex; 
+            background: white;
+            align-items: center;
+            width: 100%;
+            max-width: 800px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            padding: 5px 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.05);
+        }
+        #file-input {
+            display: none;
+        }
+        #upload-btn {
+            background: transparent;
+            color: #666;
+            border: none;
+            padding: 10px;
+            cursor: pointer;
+            font-size: 1.2em;
+        }
+        #upload-btn:hover {
+            color: #333;
+        }
+        #user-input { 
+            flex: 1; 
+            padding: 12px; 
+            border: none;
+            outline: none; 
+            font-size: 1em;
+        }
+        #send-btn { 
+            background: transparent;
+            color: #10a37f; 
+            border: none; 
+            padding: 10px 15px; 
+            cursor: pointer; 
+            font-weight: bold;
+        }
+        #send-btn:hover { 
+            color: #0d8a6a; 
+        }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <button id="new-chat-btn">+ New chat</button>
+    <div id="session-list"></div>
+</div>
+
+<div id="main-chat">
+    <div id="chat-header">Groq Assistant</div>
+    <div id="chat-history">
+        <!-- Messages loaded here -->
+    </div>
+    <div id="input-wrapper">
+        <div id="input-container">
+            <input type="file" id="file-input" accept=".pdf,.png,.jpg,.jpeg" />
+            <button id="upload-btn" title="Upload Document or Image">📎</button>
+            <input type="text" id="user-input" placeholder="Send a message..." autocomplete="off" />
+            <button id="send-btn">Send</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentSessionId = null;
+
+    const sessionList = document.getElementById('session-list');
+    const chatHistory = document.getElementById('chat-history');
+    const userInput = document.getElementById('user-input');
+    const sendBtn = document.getElementById('send-btn');
+    const fileInput = document.getElementById('file-input');
+    const uploadBtn = document.getElementById('upload-btn');
+    const newChatBtn = document.getElementById('new-chat-btn');
+
+    function addMessage(message, sender) {
+        const msgDiv = document.createElement('div');
+        msgDiv.classList.add('message', sender === 'user' ? 'user-message' : 'bot-message');
+        msgDiv.textContent = message;
+        chatHistory.appendChild(msgDiv);
+        chatHistory.scrollTop = chatHistory.scrollHeight;
+    }
+
+    async function loadSessions() {
+        try {
+            const res = await fetch('/sessions');
+            const sessions = await res.json();
+            sessionList.innerHTML = '';
+            
+            sessions.forEach(session => {
+                const div = document.createElement('div');
+                div.className = 'session-item';
+                div.textContent = session.title;
+                if (session.id === currentSessionId) {
+                    div.classList.add('active');
+                }
+                div.onclick = () => loadSession(session.id);
+                sessionList.appendChild(div);
+            });
+
+            if (sessions.length > 0 && !currentSessionId) {
+                loadSession(sessions[0].id);
+            } else if (sessions.length === 0) {
+                createNewSession();
+            }
+        } catch (e) {
+            console.error("Could not load sessions", e);
+        }
+    }
+
+    async function createNewSession() {
+        const res = await fetch('/sessions', { method: 'POST' });
+        const session = await res.json();
+        await loadSessions();
+        loadSession(session.id);
+    }
+
+    async function loadSession(id) {
+        currentSessionId = id;
+        chatHistory.innerHTML = '';
+        
+        // Update active class in sidebar visually without refetching if possible, but loadSessions is easy
+        Array.from(sessionList.children).forEach(el => el.classList.remove('active'));
+        // Re-fetch to apply active properly based on currentSessionId
+        await loadSessions();
+
+        const res = await fetch(`/sessions/${id}/messages`);
+        const messages = await res.json();
+
+        if (messages.length === 0) {
+            addMessage("Hi! I can now read PDFs and Images. Upload a file and ask me questions about it!", "bot");
+        } else {
+            messages.forEach(msg => addMessage(msg.text, msg.sender));
+        }
+    }
+
+    newChatBtn.addEventListener('click', createNewSession);
+    window.addEventListener('DOMContentLoaded', loadSessions);
+
+    uploadBtn.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file || !currentSessionId) return;
+
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('session_id', currentSessionId);
+        
+        addMessage(`Uploading file: ${file.name}...`, 'user');
+
+        try {
+            const response = await fetch('/upload', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+            if (response.ok) {
+                addMessage(data.message, 'bot');
+            } else {
+                addMessage('Upload Error: ' + data.error, 'bot');
+            }
+        } catch (error) {
+            addMessage('Error uploading file.', 'bot');
+        }
+        fileInput.value = '';
+    });
+
+    async function sendMessage() {
+        const text = userInput.value.trim();
+        if (!text || !currentSessionId) return;
+
+        addMessage(text, 'user');
+        userInput.value = '';
+
+        try {
+            const response = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: text, session_id: currentSessionId })
+            });
+
+            const data = await response.json();
+            
+            if (response.ok) {
+                addMessage(data.response, 'bot');
+                // Refresh sessions to update title if it was a new chat
+                loadSessions(); 
+            } else {
+                addMessage('Error: ' + data.error, 'bot');
+            }
+        } catch (error) {
+            addMessage('Error connecting to the server.', 'bot');
+        }
+    }
+
+    sendBtn.addEventListener('click', sendMessage);
+    userInput.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') sendMessage();
+    });
+</script>
+
+</body>
+</html>
